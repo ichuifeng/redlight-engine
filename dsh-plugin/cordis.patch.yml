@@ -1,0 +1,4 @@
+- insert:
+    - id: redlight-observer
+      name: dsh-redlight-observer
+      config: {}

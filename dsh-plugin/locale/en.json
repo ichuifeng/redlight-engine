@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Redlight Observer",
+    "description": "Detect AI misinformation/dependency risk signals in a conversation and output a red/amber/yellow report. Flags suspected cues only, never verdicts.",
+    "detail": "docs/DETAIL.md"
+  }
+}

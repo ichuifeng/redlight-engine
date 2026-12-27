@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "对话风险观察者",
+    "description": "检测 AI 回复的误导/依赖风险信号，输出红黄灯报告。只标疑似线索，不下真假结论。",
+    "detail": "docs/DETAIL.md"
+  }
+}

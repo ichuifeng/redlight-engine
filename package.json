@@ -1,0 +1,15 @@
+{
+  "name": "redlight-engine",
+  "version": "1.0.0",
+  "description": "对话风险红黄灯判定内核：纯函数、零依赖、可测试。只标疑似文本线索，不判定意图/真伪/后果。",
+  "type": "module",
+  "main": "engine/engine.js",
+  "exports": {
+    ".": "./engine/engine.js",
+    "./signals.json": "./engine/signals.json"
+  },
+  "scripts": {
+    "test": "node --test engine/engine.test.js"
+  },
+  "license": "MIT"
+}
