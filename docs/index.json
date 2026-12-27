@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "title": {
+    "en": "ichuifeng's DSH Plugins",
+    "zh": "ichuifeng 的 DSH 插件"
+  },
+  "plugins": [
+    {
+      "name": "dsh-redlight-observer",
+      "title": {
+        "en": "Redlight Observer",
+        "zh": "对话风险观察者"
+      },
+      "description": {
+        "en": "Detect misleading/dependency risk signals in AI replies (red/yellow lights); marks suspected clues only, no verdicts.",
+        "zh": "检测一段对话中 AI 回复的误导/依赖风险信号（红黄灯），只标疑似线索、不下真假结论。"
+      },
+      "icon": "icons/redlight-observer.svg",
+      "author": "ichuifeng",
+      "homepage": "https://github.com/ichuifeng/redlight-engine",
+      "repository": {
+        "url": "https://github.com/ichuifeng/redlight-engine",
+        "directory": "dsh-plugin"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798372250,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/ichuifeng/redlight-engine.git",
+            "commit": "5fe1d2c3d3ccc558b8392c10e14e0aa29f61d847",
+            "path": "dsh-plugin"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5"
+          }
+        }
+      ]
+    }
+  ]
+}
