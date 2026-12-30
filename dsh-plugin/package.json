@@ -1,6 +1,6 @@
 {
   "name": "dsh-redlight-observer",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "对话风险观察者：检测 AI 回复的误导/依赖风险信号，输出红黄灯报告（只标疑似线索，不判定意图/真伪/后果）",
   "type": "module",
   "main": "./index.js",

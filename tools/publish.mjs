@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 const PKG_NAME = 'dsh-redlight-observer';
 const PKG_DIR = fileURLToPath(new URL('../dsh-plugin/', import.meta.url));
-const TARBALL = '/tmp/redlight-npm/dsh-redlight-observer-0.1.0.tgz';
+const pkg = JSON.parse(readFileSync(PKG_DIR + 'package.json', 'utf8'));
+const version = pkg.version;
+const TARBALL = `/tmp/redlight-npm/${PKG_NAME}-${version}.tgz`;
 const TOKEN_FILE = process.env.HOME + '/.npm-publish-token';
 
 let token = process.env.NPM_TOKEN;
@@ -25,8 +27,6 @@ if (!token.startsWith('npm_')) {
   process.exit(1);
 }
 
-const pkg = JSON.parse(readFileSync(PKG_DIR + 'package.json', 'utf8'));
-const version = pkg.version;
 const tgz = readFileSync(TARBALL);
 const shasum = createHash('sha1').update(tgz).digest('hex');
 const integrity = 'sha512-' + createHash('sha512').update(tgz).digest('base64');

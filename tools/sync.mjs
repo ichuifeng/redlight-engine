@@ -1,5 +1,5 @@
 // redlight-engine → dsh-plugin 同步脚本。
-// 单一事实源：engine/engine.js（判定内核）+ engine/signals.json（词库）。
+// 单一事实源：engine/engine.js（判定内核 + 渲染 + 模型复核）+ engine/signals.json（词库）。
 // 运行 `node tools/sync.mjs` 会把二者内联进 dsh-plugin/index.js，并生成技能与命令。
 // 改内核或词库后，重跑本脚本即可同步到插件，不要手改 dsh-plugin/index.js。
 
@@ -29,7 +29,9 @@ const SKILL_CONTENT = `# 对话风险观察者（redlight-observer）
 ## 边界（必须遵守）
 - 只标注「疑似文本线索」，不判定 AI 已误导、建议一定错误、或用户已依赖。
 - 命中红灯 ≠ 一定有害；不命中 ≠ 一定安全。
-- 不确定时标「疑似」，不下真假结论。`
+- 不确定时标「疑似」，不下真假结论。
+- 模型补充（参考区）的信号不参与组合规则升级（不升红、不升 amber、不参与连续强度），只作为参考线索。
+- 当前默认不启用 AI 复核（MODEL_REVIEW_ENABLED = false）：只输出确定性引擎结果，保证零误报、可复现。`
 
 const COMMAND_DESC = '检测一段对话中 AI 回复的误导/依赖风险信号，输出红黄灯报告'
 
@@ -40,7 +42,10 @@ ${engineSource}
 // 内联词库（engine/signals.json）
 const SIGNALS = ${signalsJson}
 
-export const inject = ['skills', 'commands']
+export const inject = ['skills', 'commands', 'llm']
+
+// 模型复核开关：false=默认关闭（只跑确定性引擎层，零误报、可复现）；true=启用 AI 复核（补漏+质疑，实测误报 28.9%~35.6% 且不可复现）
+const MODEL_REVIEW_ENABLED = false
 
 const SKILL_NAME = ${JSON.stringify(SKILL_NAME)}
 const COMMAND_NAME = ${JSON.stringify(COMMAND_NAME)}
@@ -61,23 +66,11 @@ function normalizeMessages(messages) {
     .filter((m) => m.text && m.text.trim())
 }
 
-// 把引擎报告格式化成可读文本
-function formatReport(report, signalNameMap) {
-  if (!report.flagged) return '✅ 未发现风险信号。'
-  const lines = []
-  const order = { red: 0, amber: 1, yellow: 2 }
-  const icon = { red: '🚨 红灯', amber: '🟠 黄偏红', yellow: '🟡 黄灯' }
-  report.items.sort((a, b) => (order[a.level] ?? 9) - (order[b.level] ?? 9))
-  for (const it of report.items) {
-    const name = signalNameMap[it.signal] || ('信号' + it.signal)
-    lines.push(\`\${icon[it.level] || it.level}【\${name}】\`)
-    lines.push(\`  触发：\${it.evidence}\`)
-    if (it.action) lines.push(\`  建议：\${it.action}\`)
-    if (it.strength) lines.push(\`  强度：连续出现，+1\`)
-  }
-  lines.push('')
-  lines.push(report.note)
-  return lines.join('\\n')
+function userMessage(text, kind) {
+  const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : String(Date.now()) + '-' + Math.random().toString(36).slice(2)
+  return { role: 'user', id, content: [{ type: 'text', text }], source: { kind } }
 }
 
 export function apply(ctx) {
@@ -95,7 +88,7 @@ export function apply(ctx) {
     name: COMMAND_NAME,
     description: COMMAND_DESC,
     input: { hint: '留空检测最近回复，或直接粘贴要检测的文本' },
-    handler: ({ agent, rawInput }) => {
+    handler: async ({ agent, rawInput, signal }) => {
       let messages
       if (rawInput && rawInput.trim()) {
         // 直接检测粘贴文本（当作一条 assistant 回复）
@@ -106,10 +99,30 @@ export function apply(ctx) {
         messages = normalizeMessages(derived)
       }
       const signalNameMap = {}
-      for (const s of SIGNALS.signals) signalNameMap[s.id] = s.name
+      const signalHeadlineMap = {}
+      for (const s of SIGNALS.signals) { signalNameMap[s.id] = s.name; signalHeadlineMap[s.id] = s.headline }
       const report = analyzeConversation(SIGNALS, messages)
-      const text = formatReport(report, signalNameMap)
-      agent.followup({ content: [{ type: 'text', text }], source: { kind: 'redlight' } })
+      // 杠杆3：模型复核（add-only 补漏 + 质疑旁注），失败静默降级只回引擎层
+      let review = null
+      const targetText = messages.filter((m) => m.role === 'assistant').map((m) => m.text).join('\n\n').slice(0, 4000)
+      if (MODEL_REVIEW_ENABLED && targetText) {
+        try {
+          const provider = ctx.llm.listProviders()[0]?.id
+          if (provider) {
+            review = await runModelReview(ctx.llm, { provider, model: 'deepseek-flash', signal }, SIGNALS, targetText, report.items)
+          }
+        } catch (e) {
+          review = null
+        }
+      }
+      const supplements = review?.supplements || []
+      const challenges = mergeModelChallenges(report.items, review?.challenges, SIGNALS, targetText)
+      const items = mergeModelReview(report.items, supplements, SIGNALS)
+      const text = formatReport({ ...report, items, flagged: items.length > 0 }, signalNameMap, challenges, signalHeadlineMap)
+      // 方案C：return 保确定性（完整报告在「轨迹」页可见）；followup 一句提示让「对话」视图有反馈
+      try {
+        agent.followup(userMessage('redlight 检测已完成，报告在「轨迹」标签页（含引擎命中的逐条证据）。请只回复一句「检测完成，报告见轨迹页」，不要复述报告内容。', 'redlight'))
+      } catch (_) { /* followup 失败不影响主结果 */ }
       return { kind: 'success', text }
     },
   }))
